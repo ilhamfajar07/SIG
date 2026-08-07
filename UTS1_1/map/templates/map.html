@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Peta</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<style>
+body{
+    font-family:Arial;
+}
+#map{
+    height:600px;
+}
+.menu{
+    margin-bottom:15px;
+}
+/* Sedikit tambahan style agar checkbox rapi */
+.menu label {
+    margin-right: 15px;
+    font-weight: bold;
+}
+</style>
+</head>
+<body>
+
+<h2>Peta Lokasi</h2>
+
+<div class="menu">
+<label>Nama Lokasi</label>
+<select id="nama">
+<option value="">-- Semua --</option>
+{% for n in nama_lokasi %}
+<option value="{{ n }}">{{ n }}</option>
+{% endfor %}
+</select>
+<br><br>
+
+<!-- ========================================== -->
+<!-- 1. BAGIAN HTML CHECKBOX YANG DIUBAH       -->
+<!-- ========================================== -->
+<label>
+<input type="checkbox" value="Sekolah">
+Sekolah
+</label>
+
+<label>
+<input type="checkbox" value="Kampus">
+Kampus
+</label>
+
+<label>
+<input type="checkbox" value="Masjid">
+Masjid
+</label>
+
+<label>
+<input type="checkbox" value="Benteng">
+Benteng
+</label>
+
+<label>
+<input type="checkbox" value="Gereja">
+Gereja
+</label>
+
+<label>
+<input type="checkbox" value="batuatas">
+batuatas
+</label>
+
+<label>
+<input type="checkbox" value="bone bone">
+bone bone
+</label>
+
+<label>
+<input type="checkbox" value="jembel">
+jembel
+</label>
+
+<label>
+<input type="checkbox" value="waruruma">
+waruruma
+</label>
+</div>
+
+<div id="map"></div>
+
+<script>
+var map = L.map("map").setView(
+    [-5.46, 122.61],
+    13
+);
+
+// =====================
+// BASE MAP
+// =====================
+L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+        maxZoom:19,
+        attribution:'&copy; OpenStreetMap'
+    }
+).addTo(map);
+
+// =====================
+// LAYER GEOJSON
+// =====================
+var layer = L.geoJSON(null, {
+
+    style:function(feature){
+        // Polygon ditampilkan menggunakan warna yang disimpan user saat input
+        if(feature.geometry.type === "Polygon" || feature.geometry.type === "MultiPolygon"){
+            return {
+                color:"#333",
+                weight:2,
+                fillColor: feature.properties.warna || "#3388ff",
+                fillOpacity:0.5
+            };
+        }
+        return {};
+    },
+
+    // ==========================================
+    // 2. BAGIAN JAVASCRIPT POINTTOLAYER YANG DIUBAH
+    // ==========================================
+    pointToLayer:function(feature,latlng){
+        let warna = "gray"; // Warna default jika tidak cocok
+        
+        // Atur warna lingkaran berdasarkan jenis kategori tempat
+        if(feature.properties.jenis === "Sekolah") { warna = "blue"; }
+        else if(feature.properties.jenis === "Kampus") { warna = "purple"; }
+        else if(feature.properties.jenis === "Masjid") { warna = "green"; }
+        else if(feature.properties.jenis === "Benteng") { warna = "orange"; }
+        else if(feature.properties.jenis === "Gereja") { warna = "yellow"; }
+
+        return L.circleMarker(
+            latlng,
+            {
+                radius:9,
+                fillColor:warna,
+                color:"black",
+                weight:1,
+                fillOpacity:0.9
+            }
+        );
+    },
+
+    onEachFeature:function(feature,layer){
+        let popupHtml =
+            "<b>"+feature.properties.nama+"</b><br>"+
+            "Kategori : "+feature.properties.jenis;
+
+        if(feature.geometry.type === "Polygon" || feature.geometry.type === "MultiPolygon"){
+            popupHtml += "<br>Warna : "+
+                "<span style='display:inline-block;width:12px;height:12px;background:"+
+                (feature.properties.warna || "#3388ff") +
+                ";border:1px solid #333;vertical-align:middle;'></span> "+
+                (feature.properties.warna || "#3388ff");
+        }
+
+        layer.bindPopup(popupHtml);
+
+        layer.bindTooltip(
+            feature.properties.nama,
+            {
+                permanent:false, // Diubah ke false agar peta tidak penuh sesak tulisan saat di-zoom out
+                direction:"top"
+            }
+        );
+    }
+
+}).addTo(map);
+
+// =====================
+// LOAD DATA
+// =====================
+function loadData(){
+    layer.clearLayers();
+
+    let nama = document
+        .getElementById("nama")
+        .value;
+
+    let jenis = [];
+
+    document
+    .querySelectorAll(
+        "input[type=checkbox]:checked"
+    )
+    .forEach(function(cb){
+        jenis.push(cb.value);
+    });
+
+    let url="/data/?";
+
+    if(nama!=""){
+        url += "nama="
+        + encodeURIComponent(nama)
+        + "&";
+    }
+
+    jenis.forEach(function(j){
+        url += "jenis="
+        + j
+        + "&";
+    });
+
+    console.log(url);
+
+    fetch(url)
+    .then(function(response){
+        return response.json();
+    })
+    .then(function(data){
+        console.log(data);
+
+        layer.addData(data);
+
+        console.log(
+            "Jumlah layer:",
+            layer.getLayers().length
+        );
+
+        if(layer.getLayers().length > 0){
+            map.fitBounds(
+                layer.getBounds(),
+                {
+                    padding:[50,50]
+                }
+            );
+        }
+    })
+    .catch(function(error){
+        console.log(
+            "Error:",
+            error
+        );
+    });
+}
+
+// =====================
+// EVENT FILTER
+// =====================
+document
+.getElementById("nama")
+.addEventListener(
+    "change",
+    loadData
+);
+
+document
+.querySelectorAll(
+    "input[type=checkbox]"
+)
+.forEach(function(cb){
+    cb.addEventListener(
+        "change",
+        loadData
+    );
+});
+
+// =====================
+// LOAD AWAL
+// =====================
+loadData();
+
+</script>
+</body>
+</html>

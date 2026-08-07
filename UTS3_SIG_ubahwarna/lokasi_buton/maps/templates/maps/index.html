@@ -1,0 +1,471 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Peta Kabupaten Buton</title>
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet/dist/leaflet.css">
+    <link rel="stylesheet"
+          href="{% static 'maps/css/style.css' %}">
+</head>
+
+<body>
+<div class="container">
+    <h2>Lokasi Kabupaten Buton</h2>
+    <form method="POST">
+        {% csrf_token %}
+        <input
+            type="hidden"
+            name="lokasi_id"
+            value="{% if edit_data %}{{ edit_data.id }}{% endif %}">
+
+        <label>Nama Lokasi</label>
+        {{ form.nama_lokasi }}
+
+        <label>Jenis Geometri</label>
+        {{ form.jenis }}
+
+        <div id="latitude-group">
+
+            <label>Latitude</label>
+            {{ form.latitude }}
+
+        </div>
+
+        <div id="longitude-group">
+            <label>Longitude</label>
+            {{ form.longitude }}
+        </div>
+
+        <div id="koordinat-group">
+            <label>Koordinat</label>
+            {{ form.koordinat }}
+
+            <small>
+                Masukkan satu titik koordinat setiap baris.<br>
+                Contoh:<br>
+                -5.465138,122.861701<br>
+                -5.466200,122.862400
+            </small>
+        </div>
+
+        <div id="kategori-group">
+            <label>Kategori</label>
+            {{ form.kategori }}
+        </div>
+
+        <div id="warna-group">
+            <label>Warna</label>
+            {{ form.warna }}
+        </div>
+
+        <br><br>
+
+        <button type="submit">
+            {% if edit_data %}
+                Update Lokasi
+            {% else %}
+                Simpan Lokasi
+            {% endif %}
+        </button>
+
+    </form>
+
+    <br>
+
+    <div class="map-container">
+
+        <div class="filter-box">
+
+            <h3>Filter Lokasi</h3>
+
+                <div class="filter-group">
+
+                    <div class="filter-title">
+                        Geometri
+                    </div>
+
+                    <!-- POINT -->
+                    <label class="filter-item">
+                        <input
+                            type="checkbox"
+                            id="point"
+                            checked
+                            onchange="filterMarker()">
+                        <span>Point</span>
+                    </label>
+
+                    <div class="sub-filter">
+
+                        <label class="filter-item">
+                            <input
+                                type="checkbox"
+                                id="wisata"
+                                checked
+                                onchange="filterMarker()">
+                            <span>Wisata</span>
+                        </label>
+
+                        <label class="filter-item">
+                            <input
+                                type="checkbox"
+                                id="masjid"
+                                checked
+                                onchange="filterMarker()">
+                            <span>Masjid</span>
+                        </label>
+
+                        <label class="filter-item">
+                            <input
+                                type="checkbox"
+                                id="sekolah"
+                                checked
+                                onchange="filterMarker()">
+                            <span>Sekolah</span>
+                        </label>
+
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="filter-group">
+
+                    <div class="filter-title">
+
+                        <label class="filter-item">
+                            <input
+                                type="checkbox"
+                                id="polyline"
+                                checked
+                                onchange="filterPolyline()">
+
+                            <strong>Polyline</strong>
+                        </label>
+                    </div>
+
+
+                    <div class="filter-child">
+                        {% for item in lokasi %}
+                        {% if item.jenis == "polyline" %}
+
+                        <label class="filter-item">
+
+                            <input
+                                type="checkbox"
+                                class="polyline-filter"
+                                value="{{ item.id }}"
+                                checked
+                                onchange="filterPolyline()">
+
+                            {{ item.nama_lokasi }}
+
+                        </label>
+
+                        {% endif %}
+                        {% endfor %}
+                    </div>    
+
+                </div>
+
+                <hr>
+
+                <div class="filter-group">
+
+                    <div class="filter-title">
+
+                        <label class="filter-item">
+
+                            <input
+                                type="checkbox"
+                                id="polygon"
+                                checked
+                                onchange="filterPolygon()">
+
+                            <strong>Polygon</strong>
+
+                        </label>
+                    </div>
+
+
+                    <div class="filter-child">
+                        {% for item in lokasi %}
+                        {% if item.jenis == "polygon" %}
+
+                        <label class="filter-item">
+
+                            <input
+                                type="checkbox"
+                                class="polygon-filter"
+                                value="{{ item.id }}"
+                                checked
+                                onchange="filterPolygon()">
+
+                            {{ item.nama_lokasi }}
+
+                        </label>
+
+                        {% endif %}
+                        {% endfor %}
+                    </div>    
+
+                </div>
+
+                <p class="filter-info">
+                    Gunakan filter untuk menampilkan Point, Polyline, Polygon,
+                    atau kategori lokasi pada peta.
+                </p>
+
+            </div>
+
+            <div id="map"></div>
+
+        </div>
+
+    <br>
+
+    <!-- TABEL DATA LOKASI -->
+    <div class="table-container">
+
+        <h3>Data Lokasi</h3>
+
+        <table class="lokasi-table">
+
+            <thead>
+
+                <tr>
+                    <th>No</th>
+                    <th>Nama Lokasi</th>
+                    <th>Jenis</th>
+                    <th>Kategori</th>
+                    <th>Latitude</th>
+                    <th>Longitude</th>
+                    <th>Warna</th>
+                    <th>Aksi</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for item in lokasi %}
+
+                <tr>
+
+                    <td>{{ forloop.counter }}</td>
+                    <td>{{ item.nama_lokasi }}</td>
+                    <td>{{ item.jenis|title }}</td>
+                    <td>{{ item.kategori|default:"-" }}</td>
+                    <td>{{ item.latitude|default:"-" }}</td>
+                    <td>{{ item.longitude|default:"-" }}</td>
+
+                    <td>
+                        {% if item.jenis == "point" %}
+                            -
+                        {% else %}
+                            <input
+                                type="color"
+                                value="{{ item.warna }}"
+                                onchange="gantiWarna({{ item.id }}, this.value)">
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <a href="?edit={{ item.id }}" class="edit-btn">
+                            Edit
+                        </a>
+
+                        <a href="{% url 'hapus_lokasi' item.id %}" class="hapus-btn">
+                            Hapus
+                        </a>
+                    </td>
+
+                </tr>
+
+                {% empty %}
+
+                <tr>
+                    <td colspan="7" style="text-align:center;">
+                        Belum ada data lokasi.
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="{% static 'maps/js/map.js' %}"></script>
+
+<script>
+{% for item in lokasi %}
+
+    {% if item.jenis == "point" %}
+        var marker = L.marker([
+            {{ item.latitude }},
+            {{ item.longitude }}
+        ]);
+
+        marker.bindPopup(
+            "<b>{{ item.nama_lokasi }}</b><br>" +
+            "Kategori : {{ item.kategori }}"
+        );
+
+        semuaMarker.push({
+            jenis: "point",
+            kategori: "{{ item.kategori|lower }}",
+            marker: marker
+        });
+
+    {% elif item.jenis == "polyline" %}
+
+        var polyline = L.polyline(
+            {{ item.koordinat_json|safe }},
+            {
+                color: "{{ item.warna }}",
+                weight: 4
+            }
+        );
+
+        polyline.bindPopup(
+            "<b>{{ item.nama_lokasi }}</b>"
+        );
+
+        polyline.addTo(map);
+        semuaPolyline.push({
+            id: {{ item.id }},
+            layer: polyline
+        });
+
+    {% elif item.jenis == "polygon" %}
+
+        var polygon = L.polygon(
+            {{ item.koordinat_json|safe }},
+            {
+                color: "{{ item.warna }}",
+                fillColor: "{{ item.warna }}",
+                fillOpacity: 0.4
+            }
+        );
+
+        polygon.bindPopup(
+            "<b>{{ item.nama_lokasi }}</b>"
+        );
+
+        polygon.addTo(map);
+        semuaPolygon.push({
+            id: {{ item.id }},
+            layer: polygon
+        });
+
+    {% endif %}
+
+{% endfor %}
+
+filterMarker();
+
+</script>
+
+
+<script>
+function ubahForm() {
+
+    const jenis = document.getElementById("jenis").value;
+
+    const latitude = document.getElementById("latitude-group");
+    const longitude = document.getElementById("longitude-group");
+    const koordinat = document.getElementById("koordinat-group");
+    const kategori = document.getElementById("kategori-group");
+    const warna = document.getElementById("warna-group");
+
+    if (jenis === "point") {
+
+        latitude.style.display = "block";
+        longitude.style.display = "block";
+        kategori.style.display = "block";
+
+        koordinat.style.display = "none";
+        warna.style.display = "none";
+
+    }
+
+    else {
+
+        latitude.style.display = "none";
+        longitude.style.display = "none";
+        kategori.style.display = "none";
+
+        koordinat.style.display = "block";
+        warna.style.display = "block";
+
+    }
+
+}
+
+document.getElementById("jenis").addEventListener("change", ubahForm);
+
+ubahForm();
+
+</script>
+
+
+<script>
+function getCookie(name) {
+    let cookieValue = null;
+
+    if (document.cookie && document.cookie !== '') {
+
+        const cookies = document.cookie.split(';');
+
+        for (let i = 0; i < cookies.length; i++) {
+
+            const cookie = cookies[i].trim();
+
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+const csrftoken = getCookie('csrftoken');
+
+function gantiWarna(id, warna){
+
+    fetch("{% url 'ubah_warna' %}",{
+
+        method:"POST",
+
+        headers:{
+            "Content-Type":"application/json",
+            "X-CSRFToken":csrftoken
+        },
+
+        body:JSON.stringify({
+            id:id,
+            warna:warna
+        })
+
+    })
+
+    .then(response => response.json())
+
+    .then(data => {
+
+        location.reload();
+
+    });
+
+}
+
+</script>
+
+</body>
+</html>

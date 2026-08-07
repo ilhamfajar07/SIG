@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Input Geometri</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<style>
+body{
+    font-family:Arial;
+    margin:20px;
+}
+#map{
+    height:500px;
+    margin-top:15px;
+}
+label{
+    font-weight:bold;
+}
+</style>
+</head>
+<body>
+
+<h2>Tambah Geometri</h2>
+
+{% if error %}
+<div style="color: red; font-weight: bold; margin-bottom: 15px;">
+    {{ error }}
+</div>
+{% endif %}
+
+<form method="POST">
+{% csrf_token %}
+<label>Nama Lokasi</label>
+<br>
+<input type="text" name="nama" required style="width:300px;">
+<br><br>
+
+<!-- ========================================== -->
+<!-- 1. BAGIAN SELECT YANG DIUBAH (KATEGORI TEMPAT) -->
+<!-- ========================================== -->
+<label>Jenis Tempat</label>
+<br>
+<select id="jenis" name="jenis">
+    <option value="Sekolah">Sekolah</option>
+    <option value="Kampus">Kampus</option>
+    <option value="Masjid">Masjid</option>
+    <option value="Benteng">Benteng</option>
+    <option value="Gereja">Gereja</option>
+</select>
+<br><br>
+
+<!-- ========================================== -->
+<!-- FITUR BARU: INPUT WARNA POLYGON -->
+<!-- ========================================== -->
+<label for="warna">Warna Polygon</label>
+<br>
+<input type="color" id="warna" name="warna" value="#3388ff">
+<span style="font-weight:normal; color:#666; font-size:13px;">
+    (Hanya berlaku jika Anda menggambar area/Polygon di peta)
+</span>
+
+<input type="hidden" name="geometry" id="geometry">
+<div id="map"></div>
+<br>
+<button type="submit">Simpan</button>
+</form>
+
+<a href="{% url 'map' %}">
+    <button type="button">Lihat Peta</button>
+</a>
+
+<button type="button" id="btnHapusSemua" style="color:#b00020;">Hapus Semua Data</button>
+
+<script>
+var map=L.map("map").setView([-5.46,122.61],13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+var drawnItems=new L.FeatureGroup();
+map.addLayer(drawnItems);
+
+// ==========================================
+// TAMPILKAN KEMBALI GEOMETRI YANG SUDAH TERSIMPAN
+// Ini yang membuat polygon/marker TIDAK HILANG saat halaman di-refresh.
+// Dipisah ke layer sendiri (savedLayers) supaya tidak ikut terhapus
+// saat drawnItems.clearLayers() dipanggil (mis. saat ganti "Jenis Tempat").
+// ==========================================
+var savedLayers = new L.FeatureGroup();
+map.addLayer(savedLayers);
+
+(function muatGeometriTersimpan(){
+    var savedPolygons = JSON.parse('{{ data_polygon_json|escapejs }}');
+
+    savedPolygons.forEach(function(item){
+        if(!item.koordinat){
+            return;
+        }
+
+        // item.koordinat adalah objek GeoJSON (FeatureCollection) hasil
+        // drawnItems.toGeoJSON(), jadi harus dirender pakai L.geoJSON,
+        // BUKAN L.polygon (yang butuh array [lat,lng] biasa).
+        var geoLayer = L.geoJSON(item.koordinat, {
+            style: function(){
+                return {
+                    color: "#333",
+                    weight: 2,
+                    fillColor: item.warna || "#3388ff",
+                    fillOpacity: 0.5
+                };
+            },
+            pointToLayer: function(feature, latlng){
+                return L.circleMarker(latlng, {
+                    radius: 7,
+                    color: "#333",
+                    weight: 1,
+                    fillColor: item.warna || "#3388ff",
+                    fillOpacity: 0.9
+                });
+            }
+        });
+
+        geoLayer.bindPopup(
+            "<b>" + (item.nama_lokasi || "Tanpa Nama") + "</b><br>Jenis: " + (item.jenis || "-")
+        );
+
+        savedLayers.addLayer(geoLayer);
+    });
+})();
+
+var drawControl;
+
+function buatToolbar(){
+    if(drawControl){
+        map.removeControl(drawControl);
+    }
+
+    // ==========================================
+    // Marker (Point) dan Polygon sama-sama diaktifkan,
+    // supaya lokasi bisa digambar sebagai titik ATAU area.
+    // ==========================================
+   // Hapus kode lama dan ganti dengan ini:
+var drawControl = new L.Control.Draw({
+    draw: {
+        polygon: {
+            allowIntersection: false,
+            showArea: true,
+            shapeOptions: {
+                color: "#333",
+                fillColor: document.getElementById("warna").value, // Pastikan id "warna" ada
+                fillOpacity: 0.5
+            }
+        },
+        polyline: true, // Fitur baru aktif
+        marker: true,
+        circle: false,
+        rectangle: false,
+        circlemarker: false
+    },
+    edit: {
+        featureGroup: drawnItems
+    }
+});
+map.addControl(drawControl);
+}
+
+buatToolbar();
+
+// ==========================================
+// DRAFT GAMBAR (BELUM DIKLIK "SIMPAN")
+// Supaya polygon yang baru digambar TIDAK HILANG kalau
+// halaman ini di-refresh sebelum sempat ditekan tombol Simpan.
+// Disimpan sementara di localStorage browser.
+// ==========================================
+var DRAFT_KEY = "sig_draft_geometry";
+var DRAFT_KEY_WARNA = "sig_draft_warna";
+
+function simpanDraft(){
+    var data = drawnItems.toGeoJSON();
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+    localStorage.setItem(DRAFT_KEY_WARNA, document.getElementById("warna").value);
+}
+
+function hapusDraft(){
+    localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(DRAFT_KEY_WARNA);
+}
+
+function muatDraft(){
+    var raw = localStorage.getItem(DRAFT_KEY);
+    if(!raw){
+        return;
+    }
+
+    try{
+        var data = JSON.parse(raw);
+
+        // Gambar ulang tiap fitur draft ke drawnItems (bukan savedLayers,
+        // karena ini gambar baru yang BELUM tersimpan ke database)
+        L.geoJSON(data).eachLayer(function(layer){
+            drawnItems.addLayer(layer);
+        });
+
+        document.getElementById("geometry").value = JSON.stringify(data);
+
+        var warnaDraft = localStorage.getItem(DRAFT_KEY_WARNA);
+        if(warnaDraft){
+            document.getElementById("warna").value = warnaDraft;
+        }
+    }catch(e){
+        console.log("Gagal memuat draft gambar:", e);
+        hapusDraft();
+    }
+}
+
+// Muat draft (jika ada) setelah toolbar siap
+muatDraft();
+
+document.getElementById("jenis").addEventListener("change",function(){
+    drawnItems.clearLayers();
+    document.getElementById("geometry").value="";
+    hapusDraft();
+});
+
+// Saat form benar-benar disubmit (data sudah masuk database),
+// draft yang tersimpan di localStorage tidak diperlukan lagi.
+document.querySelector("form").addEventListener("submit", function(){
+    hapusDraft();
+});
+
+function updateGeometryDanDraft(){
+    var data = drawnItems.toGeoJSON();
+    document.getElementById("geometry").value = JSON.stringify(data);
+    simpanDraft();
+}
+
+map.on(L.Draw.Event.CREATED, function(e) {
+    var layer = e.layer;
+    
+    // 1. Jika yang digambar adalah Polygon, terapkan warna
+    if(e.layerType === "polygon"){
+        let warna = document.getElementById("warna").value;
+        layer.setStyle({
+            color: "#333",
+            fillColor: warna,
+            fillOpacity: 0.5,
+            weight: 2
+        });
+    }
+    
+    // 2. Tambahkan layer ke peta HANYA SEKALI
+    drawnItems.addLayer(layer);
+    
+    // 3. Update input hidden + simpan draft agar tidak hilang saat refresh
+    updateGeometryDanDraft();
+});
+
+// Ikut disimpan juga saat polygon/marker diedit posisinya atau dihapus,
+// supaya draft di localStorage selalu sinkron dengan yang tampil di peta.
+map.on(L.Draw.Event.EDITED, updateGeometryDanDraft);
+map.on(L.Draw.Event.DELETED, updateGeometryDanDraft);
+
+// ==========================================
+// TOMBOL "HAPUS SEMUA DATA"
+// Menghapus gambar draft di peta ini + SEMUA data
+// yang sudah tersimpan di database.
+// ==========================================
+document.getElementById("btnHapusSemua").addEventListener("click", function(){
+    var konfirmasi = confirm(
+        "Yakin ingin menghapus SEMUA data geometri (termasuk yang sudah tersimpan)? Tindakan ini tidak bisa dibatalkan."
+    );
+    if(konfirmasi){
+        drawnItems.clearLayers();
+        document.getElementById("geometry").value = "";
+        hapusDraft();
+        window.location.href = "{% url 'hapus_semua' %}";
+    }
+});
+
+</script>
+</body>
+</html>
